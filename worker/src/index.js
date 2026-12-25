@@ -22,13 +22,15 @@ export default {
       browser = action === 'start' ? await puppeteer.launch(env.BROWSER, { keep_alive: 600000 }) : await puppeteer.connect(env.BROWSER, body.id)
       if (action === 'stop') { await browser.close(); browser = undefined; return reply({}) }
       const page = (await browser.pages())[0] ?? (await browser.newPage())
+      // Open a first page so the session does not start blank; a slow page must not kill it.
+      if (action === 'start' && body.url) await page.goto(body.url, { waitUntil: 'domcontentloaded' }).catch((e) => console.error(e))
       if (action === 'go') await page.goto(body.url, { waitUntil: 'domcontentloaded' })
       if (action === 'back') await page.goBack()
       if (action === 'forward') await page.goForward()
       if (action === 'reload') await page.reload()
       if (action !== 'start') return reply({})
       const cdp = await page.createCDPSession()
-      const live = await cdp.send('Cloudflare.getLiveView', { mode: 'tab' })
+      const live = await cdp.send('Cloudflare.getLiveView', { mode: 'full', expiresInMs: 3600000 })
       return reply({ id: browser.sessionId(), view: live.devtoolsFrontendUrl })
     } catch (error) {
       console.error(error)
